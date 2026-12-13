@@ -44,6 +44,15 @@ function stageCover(state, ui) {
   place(state, 'brute', 0, 8, 4, 22, { buffed: 2 });
   const cantor = place(state, 'cantor', 0, 6, 1, 11, { marked: 2 });
   state.stats = { shots: 17, hits: 13, kills: 1, bellHits: 1 };
+  // Mid-chain staging: combo x3 live, a burst on the chant-fed Brute,
+  // the marked Cantor about to eat the priced shot.
+  state.combo = { count: 3, best: 3, label: 'Marked shot' };
+  state.bursts = [{ x: 8, y: 4, color: '#ffe28a', t: -0.18, life: 1.1 }];
+  state.floaters = [
+    { x: 8, y: 4, text: '-9', color: '#ffe28a', t: 0.1, life: 2.4 },
+    { x: 6, y: 1, text: 'MARKED', color: '#7fe0c3', t: 0.1, life: 2.4 },
+  ];
+  state.projectiles = [{ x0: 2, y0: 2, x1: 6, y1: 1, t: -1.15, color: '#ffe28a' }];
   setCurrent(state, archer);
   ui.mode = 'attack';
   ui.previewTargetId = cantor.id;
@@ -79,9 +88,14 @@ function stageIntent(state, ui) {
   place(state, 'husk', 3, 8, 6, 13);
   place(state, 'spitter', 0, 8, 2, 11);
   place(state, 'spitter', 1, 10, 5, 11);
-  place(state, 'brute', 0, 5, 4, 26, { buffed: 2 });
+  place(state, 'brute', 0, 5, 4, 9, { buffed: 2, enraged: true });
   place(state, 'cantor', 0, 9, 3, 15);
   state.stats = { shots: 15, hits: 11, kills: 0, bellHits: 2 };
+  state.combo = { count: 2, best: 3, label: 'Push into tidepool' };
+  state.bursts = [{ x: 4, y: 3, color: '#5ec8e6', t: -0.3, life: 1.1 }];
+  state.floaters = [
+    { x: 6, y: 4, text: 'ENRAGED +2', color: '#ff7a5c', t: 0.1, life: 2.4 },
+  ];
   setCurrent(state, tide);
   ui.mode = 'push';
   ui.previewTargetId = husk.id;
@@ -106,6 +120,12 @@ function stageVictory(state, ui) {
     u.intent = null;
   });
   state.stats = { shots: 31, hits: 24, kills: 8, bellHits: 3 };
+  state.combo = { count: 0, best: 5, label: '' };
+  state.bursts = [
+    { x: 1, y: 3, color: '#ffd76b', t: -0.4, life: 1.2 },
+    { x: 7, y: 4, color: '#7fe0c3', t: -0.25, life: 1.1 },
+  ];
+  state.floaters = [];
   state.over = 'victory';
   state.overReason = 'The raider force is broken and the Ninth Bell still burns.';
   ui.cursor = null;

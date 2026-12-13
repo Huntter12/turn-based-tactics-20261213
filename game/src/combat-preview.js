@@ -4,7 +4,7 @@
 // raider AI and the balance bot all read this one calculation.
 
 import { terrainAt, manhattan, lineOfSightClear, besideWreck } from './terrain-and-map.js';
-import { livingUnits, killUnit, pushLog, addFloater, setBanner, checkBattleEnd } from './battle-state-and-initiative.js';
+import { livingUnits, killUnit, pushLog, addFloater, setBanner, checkBattleEnd, addBurst, noteCombo, breakCombo } from './battle-state-and-initiative.js';
 
 // Bell-steps high ground stretches ranged weapons by one tile.
 export function effectiveRangeMax(unit, fromX = unit.x, fromY = unit.y) {
@@ -62,6 +62,7 @@ export function previewAttack(state, attacker, defender, opts = {}) {
   const addDmg = (label, v) => { if (v) { dmgLo += v; dmgHi += v; dmgMods.push({ label, dmg: v }); } };
   if (defender.marked > 0) addDmg('marked', 2);
   if (attacker.buffed > 0) addDmg('cantor chant', 2);
+  if (attacker.enraged) addDmg('brute enrage', 2);
   if (attacker.side === 'enemy' && state.round >= 10) addDmg('ash frenzy', state.round - 9);
   if (terrainAt(fromX, fromY) === 'steps' && d > 1) addDmg('high ground', 1);
   if (attacker.cls === 'runner' && attacker.tilesMoved >= 4) addDmg('dash-strike', 2);
@@ -83,7 +84,8 @@ export function previewAttack(state, attacker, defender, opts = {}) {
       if (terrainAt(fromX, fromY) === 'kelp') cHit -= 25;
       if (terrainAt(fromX, fromY) === 'tidepool') cHit += 15;
       const cDmg = Math.max(1, Math.round(((defender.dmg[0] + defender.dmg[1]) / 2) * 0.5)
-        + (defender.braced ? 3 : 0) + (defender.buffed > 0 ? 2 : 0));
+        + (defender.braced ? 3 : 0) + (defender.buffed > 0 ? 2 : 0)
+        + (defender.enraged ? 2 : 0));
       counter = { hit: Math.max(25, Math.min(95, cHit)), dmg: cDmg, braced: defender.braced };
     }
   }
@@ -105,9 +107,29 @@ export function rollDamage(state, lo, hi) {
 
 export function applyDamage(state, unit, dmg, cause) {
   unit.hp -= dmg;
+  addBurst(state, unit.x, unit.y, unit.side === 'player' ? '#ff9a8a' : '#ffe28a');
   addFloater(state, unit.x, unit.y, '-' + dmg, unit.side === 'player' ? '#ff9a8a' : '#ffe28a');
+  // Boss phase: a Brute at 9 HP or less enrages — +2 damage on every
+  // swing and bell strike, priced in every preview, aura on the board.
+  if (unit.cls === 'brute' && !unit.enraged && unit.hp > 0 && unit.hp <= 9) {
+    unit.enraged = true;
+    addFloater(state, unit.x, unit.y, 'ENRAGED +2 DMG', '#ff7a5c');
+    setBanner(state, 'THE BRUTE ENRAGES', 'At 9 HP or less it hits for +2 — finish it fast', '#ff7a5c');
+    pushLog(state, 'The Brute enrages (+2 damage)!');
+  }
   if (unit.hp <= 0) killUnit(state, unit, cause);
   return unit.dead;
+}
+
+// Which synergy (if any) a warden hit just cashed in — feeds the combo.
+function synergyLabel(state, attacker, defender, crit) {
+  if (defender.marked > 0) return 'Marked shot';
+  if (terrainAt(defender.x, defender.y) === 'tidepool') return 'Tidepool exposure';
+  if (attacker.cls === 'runner' && attacker.tilesMoved >= 4) return 'Dash-strike';
+  if (terrainAt(attacker.x, attacker.y) === 'steps' &&
+      manhattan(attacker.x, attacker.y, defender.x, defender.y) > 1) return 'High-ground shot';
+  if (crit) return 'Critical hit';
+  return null;
 }
 
 // Resolve one priced shot, with counter, poison, knockback and a banner
@@ -128,7 +150,10 @@ export function resolveAttack(state, attacker, defender, opts = {}) {
     pushLog(state, attacker.name + ' hits ' + defender.name + ' for ' + dmg + (crit ? ' CRIT' : '') + '.');
     setBanner(state, (crit ? 'CRIT ' : 'HIT ') + '-' + dmg,
       attacker.name + ' → ' + defender.name, crit ? '#ffb84e' : '#ffd76b');
+    const synergy = attacker.side === 'player'
+      ? synergyLabel(state, attacker, defender, crit) : null;
     const died = applyDamage(state, defender, dmg, 'slain');
+    if (synergy) noteCombo(state, synergy + (died ? ' · kill' : ''));
     if (!died && attacker.cls === 'spitter' && defender.side === 'player') {
       defender.poisoned = Math.max(defender.poisoned, 2);
       addFloater(state, defender.x, defender.y, 'POISONED', '#b7d95c');
@@ -138,6 +163,7 @@ export function resolveAttack(state, attacker, defender, opts = {}) {
     if (opts.onHit) opts.onHit(defender);
   } else {
     const worst = pv.mods.filter((m) => m.hit < 0).sort((a, b) => a.hit - b.hit)[0];
+    if (attacker.side === 'player') breakCombo(state);
     ev.missReason = worst ? worst.label + ' ' + worst.hit + '%' : 'shot went wide';
     pushLog(state, attacker.name + ' misses ' + defender.name + ' (' + ev.missReason + ').');
     setBanner(state, 'MISS', ev.missReason + ' · needed ' + pv.hit + '%', '#9fd8e8');
@@ -183,6 +209,9 @@ export function knockBack(state, from, unit, tiles = 1) {
     pushLog(state, unit.name + ' is dragged into a tidepool (+3, slowed).');
     addFloater(state, unit.x, unit.y, 'TIDEPOOL +3', '#5ec8e6');
     applyDamage(state, unit, 3, 'drowned');
+    if (from.side === 'player' && unit.side === 'enemy') {
+      noteCombo(state, 'Push into tidepool');
+    }
   }
   return moved;
 }
@@ -191,6 +220,7 @@ export function knockBack(state, from, unit, tiles = 1) {
 export function strikeBell(state, attacker) {
   const { dmg, crit } = rollDamage(state, attacker.dmg[0], attacker.dmg[1]);
   const total = dmg + (attacker.buffed > 0 ? 2 : 0) +
+    (attacker.enraged ? 2 : 0) +
     (state.round >= 10 ? state.round - 9 : 0);
   state.bell.hp -= total;
   state.stats.bellHits++;

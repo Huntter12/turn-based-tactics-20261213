@@ -27,8 +27,11 @@ export function createBattle(seed = 1) {
     order: [], turnIdx: 0,
     over: null, overReason: '',
     stats: { shots: 0, hits: 0, kills: 0, bellHits: 0 },
+    // Synergy combo: chained marked / high-ground / tidepool / dash /
+    // crit hits by the wardens. A warden miss or a new round breaks it.
+    combo: { count: 0, best: 0, label: '' },
     log: ['Dawn raid! Keep the Ninth Bell lit.'],
-    floaters: [], banner: null, projectiles: [],
+    floaters: [], banner: null, projectiles: [], bursts: [],
     simming: false,
   };
   startRound(state);
@@ -105,6 +108,7 @@ export function killUnit(state, unit, cause = '') {
   unit.hp = 0;
   unit.deathT = 1;
   if (unit.side === 'enemy') state.stats.kills++;
+  addBurst(state, unit.x, unit.y, unit.side === 'player' ? '#ff7a6b' : '#ffd76b');
   addFloater(state, unit.x, unit.y, 'FALLEN', unit.side === 'player' ? '#ff7a6b' : '#ffd76b');
   pushLog(state, unit.name + ' falls' + (cause ? ' (' + cause + ')' : '') + '.');
   checkBattleEnd(state);
@@ -122,6 +126,8 @@ export function advanceActivation(state) {
       if (u.marked > 0) u.marked--;
       if (u.buffed > 0) u.buffed--;
     }
+    state.combo.count = 0;
+    state.combo.label = '';
     state.round++;
     pushLog(state, '— Round ' + state.round + ' —');
     startRound(state);
@@ -163,4 +169,37 @@ export function addFloater(state, x, y, text, color = '#ffffff') {
 export function setBanner(state, text, sub = '', color = '#ffd76b') {
   if (state.simming) return;
   state.banner = { text, sub, color, t: 0, life: 1.5 };
+}
+
+// Impact burst ring + star spikes where a blow lands.
+export function addBurst(state, x, y, color = '#ffd76b') {
+  if (state.simming) return;
+  state.bursts.push({ x, y, color, t: 0, life: 0.85 });
+}
+
+// One synergy link in the warden combo chain. From x2 the chain is
+// announced on the banner; the HUD pill always shows the live count.
+export function noteCombo(state, label) {
+  state.combo.count++;
+  state.combo.label = label;
+  if (state.combo.count > state.combo.best) state.combo.best = state.combo.count;
+  if (state.combo.count >= 2) {
+    setBanner(state, 'COMBO x' + state.combo.count, label, '#7fe0c3');
+    pushLog(state, 'Combo x' + state.combo.count + ' — ' + label + '.');
+  }
+  return state.combo.count;
+}
+
+export function breakCombo(state) {
+  if (state.combo.count >= 2) pushLog(state, 'The combo chain breaks.');
+  state.combo.count = 0;
+  state.combo.label = '';
+}
+
+// Battle phase shown in the HUD: the raid escalates in named acts.
+export function battlePhase(state) {
+  if (state.round >= 10) return 'Phase IV · Ash Frenzy +' + (state.round - 9);
+  if (state.round >= 7) return 'Phase III · The Bell Pressed';
+  if (state.round >= 4) return "Phase II · Cantor's Chant";
+  return 'Phase I · The Landing';
 }

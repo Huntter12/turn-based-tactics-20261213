@@ -5,7 +5,7 @@
 
 import { LAYOUT } from './board-render.js';
 import { CLASSES, displayName } from './unit-classes.js';
-import { livingUnits, currentUnit, unitById } from './battle-state-and-initiative.js';
+import { livingUnits, currentUnit, unitById, battlePhase } from './battle-state-and-initiative.js';
 import { abilitiesFor, abilityReady } from './abilities.js';
 import { drawUnitSprite } from './unit-sprites.js';
 import { terrainAt, TERRAIN } from './terrain-and-map.js';
@@ -78,7 +78,7 @@ export function drawInitiativeRail(ctx, state, ui) {
     ctx.save();
     if (unit.acted && !isCur) ctx.globalAlpha = 0.45;
     if (unit.dead) ctx.globalAlpha = 0.3;
-    drawUnitSprite(ctx, unit, x + 15, y + 28, 0.58);
+    drawUnitSprite(ctx, unit, x + 14, y + 30, 0.58);
     ctx.restore();
     ctx.fillStyle = isCur ? '#241a05' : INK;
     const shortName = unit.side === 'player' ? unit.name
@@ -113,27 +113,32 @@ export function drawSidePanel(ctx, state, ui) {
   const focus = ui.focusUnitId ? unitById(state, ui.focusUnitId) : cur;
 
   ctx.fillStyle = '#ffd76b';
-  ctx.font = 'bold 21px system-ui, sans-serif';
+  ctx.font = 'bold 23px system-ui, sans-serif';
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  ctx.fillText('SALTWARD', x + 12, 10);
+  ctx.fillText('SALTWARD', x + 12, 8);
   ctx.fillStyle = MUTED;
-  ctx.font = '11px system-ui, sans-serif';
-  ctx.fillText('The Ninth Bell · dawn raid', x + 128, 17);
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.fillText('The Ninth Bell · ' + battlePhase(state), x + 138, 16);
+  const combo = state.combo || { count: 0, best: 0, label: '' };
 
   const raiders = livingUnits(state, 'enemy').length;
   const wardens = livingUnits(state, 'player').length;
-  statBox(ctx, x + 10, 38, 86, 'ROUND', String(state.round), INK);
-  statBox(ctx, x + 102, 38, 104, 'BELL HP', state.bell.hp + '/' + state.bell.maxHp,
+  statBox(ctx, x + 10, 38, 56, 'ROUND', String(state.round), INK);
+  statBox(ctx, x + 71, 38, 84, 'BELL HP', state.bell.hp + '/' + state.bell.maxHp,
     state.bell.hp <= 8 ? '#ff6b57' : '#ffd76b');
-  statBox(ctx, x + 212, 38, 76, 'RAIDERS', raiders + '/8', '#ff9a8a');
-  statBox(ctx, x + 294, 38, 78, 'WARDENS', wardens + '/5', '#8affa1');
+  statBox(ctx, x + 160, 38, 64, 'RAIDERS', raiders + '/8', '#ff9a8a');
+  statBox(ctx, x + 229, 38, 68, 'WARDENS', wardens + '/5', '#8affa1');
+  // Live synergy combo: chained marked / tidepool / dash / crit hits.
+  statBox(ctx, x + 302, 38, 70, 'COMBO',
+    combo.count > 0 ? 'x' + combo.count : '—',
+    combo.count >= 2 ? '#7fe0c3' : combo.count === 1 ? '#ffd76b' : MUTED);
 
   // Focused unit card.
   if (focus) {
     const c = CLASSES[focus.cls];
     ctx.fillStyle = 'rgba(255,255,255,0.05)';
     ctx.beginPath(); ctx.roundRect(x + 10, 86, w - 20, 102, 8); ctx.fill();
-    drawUnitSprite(ctx, focus, x + 44, 138, 1.15);
+    drawUnitSprite(ctx, focus, x + 44, 144, 1.38);
     ctx.fillStyle = INK;
     ctx.font = 'bold 16px system-ui, sans-serif';
     ctx.textAlign = 'left'; ctx.textBaseline = 'top';
@@ -155,6 +160,7 @@ export function drawSidePanel(ctx, state, ui) {
     if (focus.braced) status.push('⛨ braced');
     if (focus.shielded) status.push('⬢ shielded');
     if (focus.slowed) status.push('≋ slowed');
+    if (focus.enraged) status.push('♨ ENRAGED +2 dmg');
     if (status.length) {
       ctx.fillStyle = '#ffd76b';
       ctx.font = 'bold 11px system-ui, sans-serif';
@@ -258,10 +264,9 @@ function drawPreviewBox(ctx, state, ui) {
     ctx.font = 'bold 14px system-ui, sans-serif';
     ctx.fillText(p.title, x + 10, y + 7);
     ctx.fillStyle = INK;
-    ctx.font = '12.5px system-ui, sans-serif';
-    ctx.font = '12px system-ui, sans-serif';
+    ctx.font = '11.5px system-ui, sans-serif';
     p.lines.slice(0, 5).forEach((line, i) => {
-      ctx.fillText(line, x + 10, y + 27 + i * 14.5);
+      ctx.fillText(line, x + 10, y + 25 + i * 13.4);
     });
     return;
   }
@@ -286,11 +291,12 @@ export function drawLegend(ctx, state) {
   ctx.fillStyle = 'rgba(12,26,34,0.9)';
   ctx.beginPath(); ctx.roundRect(LAYOUT.boardX - 4, y, LAYOUT.boardW + 8, 30, 7); ctx.fill();
   const items = [
-    ['#3d9db8', 'Tidepool cost2, exposed +15%'],
-    ['#7fae6d', 'Kelp cost2, cover -25%'],
-    ['#d3ba8a', 'Steps: ranged +1/+10%'],
-    ['#8d8574', 'Reef blocks sight'],
-    ['#9a6b42', 'Wreck cover -15%'],
+    ['#2ea9c2', 'Tidepool: cost2, exposed +15%'],
+    ['#458244', 'Kelp: cost2, cover -25%'],
+    ['#e0b56c', 'Steps: ranged +1/+10%'],
+    ['#746a5c', 'Reef blocks sight'],
+    ['#916336', 'Wreck cover -15%'],
+    ['#c65b4e', 'Brute enrages at 9 HP'],
   ];
   ctx.font = 'bold 10.5px system-ui, sans-serif';
   ctx.textBaseline = 'middle';
@@ -315,12 +321,22 @@ export function drawBanner(ctx, state) {
   const y = LAYOUT.boardY + 34;
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-  ctx.font = 'bold 27px system-ui, sans-serif';
-  const w = Math.max(ctx.measureText(b.text).width, 220) + 48;
-  ctx.fillStyle = 'rgba(10,20,28,0.88)';
-  ctx.beginPath(); ctx.roundRect(cx - w / 2, y - 26, w, b.sub ? 66 : 52, 10); ctx.fill();
+  ctx.font = 'bold 26px system-ui, sans-serif';
+  const w = Math.max(ctx.measureText(b.text).width, 240) + 56;
+  ctx.fillStyle = b.color;
+  for (const dir of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dir * (w / 2 - 4), y - 18);
+    ctx.lineTo(cx + dir * (w / 2 + 26), y - 12);
+    ctx.lineTo(cx + dir * (w / 2 + 18), y + 2);
+    ctx.lineTo(cx + dir * (w / 2 + 26), y + 16);
+    ctx.lineTo(cx + dir * (w / 2 - 4), y + 22);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(10,20,28,0.92)';
+  ctx.beginPath(); ctx.roundRect(cx - w / 2, y - 28, w, b.sub ? 70 : 54, 10); ctx.fill();
   ctx.strokeStyle = b.color;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.4;
   ctx.stroke();
   ctx.fillStyle = b.color;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -335,11 +351,11 @@ export function drawBanner(ctx, state) {
 
 export function drawEndOverlay(ctx, state) {
   if (!state.over) return;
-  const cx = LAYOUT.boardX + LAYOUT.boardW / 2 + 150;
+  const cx = LAYOUT.boardX + LAYOUT.boardW / 2 + 204;
   const cy = LAYOUT.boardY + LAYOUT.boardH / 2;
-  ctx.fillStyle = 'rgba(8,16,22,0.45)';
+  ctx.fillStyle = 'rgba(8,16,22,0.26)';
   ctx.fillRect(LAYOUT.boardX, LAYOUT.boardY, LAYOUT.boardW, LAYOUT.boardH);
-  const w = 500, h = 224;
+  const w = 484, h = 224;
   panel(ctx, cx - w / 2, cy - h / 2, w, h);
   const win = state.over === 'victory';
   ctx.fillStyle = win ? '#ffd76b' : '#ff6b57';
@@ -351,13 +367,14 @@ export function drawEndOverlay(ctx, state) {
   ctx.textAlign = 'center';
   ctx.fillText(state.overReason, cx, cy - 34);
   const acc = state.stats.shots ? Math.round(100 * state.stats.hits / state.stats.shots) : 100;
-  ctx.font = 'bold 16px system-ui, sans-serif';
+  ctx.font = 'bold 14.5px system-ui, sans-serif';
   ctx.fillStyle = '#cfe0e4';
   ctx.fillText('Rounds ' + state.round + '   ·   Wardens standing ' +
     livingUnits(state, 'player').length + '/5   ·   Bell HP ' + state.bell.hp + '/' + state.bell.maxHp,
     cx, cy + 26);
-  ctx.fillText('Shots ' + state.stats.hits + '/' + state.stats.shots +
-    ' (' + acc + '% accuracy)   ·   Raiders felled ' + state.stats.kills + '/8', cx, cy + 54);
+  ctx.fillText('Accuracy ' + acc + '% (' + state.stats.hits + '/' + state.stats.shots +
+    ')   ·   Raiders felled ' + state.stats.kills + '/8' +
+    '   ·   Best combo x' + (state.combo ? state.combo.best : 0), cx, cy + 54);
   ctx.fillStyle = '#ffd76b';
   ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.fillText('Press R or click to defend the bell again', cx, cy + 90);
@@ -390,10 +407,11 @@ export function drawHelpOverlay(ctx, ui) {
       'Hover a red-ringed foe to price the shot: hit %, damage, counter risk,',
       'and every modifier. Click to loose. Misses always say why.',
       '',
-      'Combos: Lantern Mark (+20%/+2 for allies) · Tide Push into tidepools',
-      '(+3, slowed) · Bulwark aura (-3) + Warden Brace · archer on bell-steps',
-      '(+1 range). Kelp and wreck cover, high ground, poison and the Cantor\'s',
-      'chant (+2) all bend the odds. Dashed arrows show raider intents.',
+      'Combos: Lantern Mark (+20%/+2) · Tide Push into tidepools (+3, slowed) ·',
+      'Bulwark aura (-3) + Brace · archer on bell-steps (+1 range). Chained',
+      'synergy hits build the COMBO meter; a miss breaks the chain.',
+      'Kelp/wreck cover, high ground, poison, the Cantor\'s chant (+2) and the',
+      'Brute\'s enrage at 9 HP (+2 dmg) bend the odds. Arrows show intents.',
       'From round 10 the ash frenzy adds +1 raider damage each round — finish it.',
       '',
       'Keys: arrows/WASD cursor · Enter move/confirm · Tab cycle targets ·',

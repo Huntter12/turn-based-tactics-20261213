@@ -44,7 +44,7 @@ export const CLASSES = {
   brute: {
     side: 'enemy', title: 'Brute', glyph: 'Br', hp: 27, move: 3, speed: 4,
     rangeMin: 1, rangeMax: 1, dmg: [6, 9], color: '#c65b4e', dark: '#6e241a',
-    blurb: 'Huge HP, knockback swings. Shove it into a tidepool.',
+    blurb: 'Huge HP, knockback swings. ENRAGES at 9 HP: +2 dmg. Drown it.',
   },
   cantor: {
     side: 'enemy', title: 'Ash Cantor', glyph: 'Ca', hp: 15, move: 4, speed: 6,
@@ -81,7 +81,7 @@ export function makeUnit(cls, name, x, y) {
     rangeMin: c.rangeMin, rangeMax: c.rangeMax, dmg: c.dmg.slice(),
     moveLeft: c.move, tilesMoved: 0, acted: false, actionUsed: false,
     marked: 0, poisoned: 0, buffed: 0, slowed: false,
-    braced: false, shielded: false, cds: {}, dead: false, deathT: 0,
+    braced: false, shielded: false, enraged: false, cds: {}, dead: false, deathT: 0,
     intent: null,
   };
 }

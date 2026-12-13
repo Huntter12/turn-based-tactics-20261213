@@ -474,6 +474,8 @@ function frame(now) {
     state.floaters = state.floaters.filter((f) => f.t < f.life);
     for (const p of state.projectiles) p.t += dt * 2.6;
     state.projectiles = state.projectiles.filter((p) => p.t < 1.15);
+    for (const b of state.bursts) b.t += dt;
+    state.bursts = state.bursts.filter((b) => b.t < b.life);
     if (state.banner) {
       state.banner.t += dt;
       if (state.banner.t > state.banner.life) state.banner = null;
