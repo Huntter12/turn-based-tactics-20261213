@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SALTWARD — The Ninth Bell</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #0e222c; min-height: 100vh; }
+  body { display: grid; place-items: center; }
+  canvas {
+    width: min(1280px, 100vw);
+    height: auto;
+    display: block;
+    box-shadow: 0 12px 48px rgba(0,0,0,0.55);
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" width="1280" height="480" aria-label="SALTWARD — The Ninth Bell, a turn-based tactics game"></canvas>
+<noscript>SALTWARD needs JavaScript: five wardens, eight ash-raiders, one bell to keep lit.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
