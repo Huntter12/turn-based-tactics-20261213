@@ -228,7 +228,7 @@ function intentText(unit) {
     const t = unitById(state, i.targetId);
     return 'It will hit ' + (t ? t.name : '?') + ' for ' + i.label;
   }
-  if (i.kind === 'chant') return 'It will chant +2 damage';
+  if (i.kind === 'chant') return unit.requiem ? 'ASH REQUIEM: +3 damage, radius 4' : 'It will chant +2 damage';
   return 'It advances on the bell';
 }
 
@@ -348,7 +348,7 @@ function restart(newSeed) {
   snapshotUndo(cur);
   ui.focusUnitId = cur.id;
   ui.cursor = { x: cur.x, y: cur.y };
-  setBanner(state, 'DEFEND THE NINTH BELL', 'Defeat 8 raiders — keep the bell lit', '#ffd76b');
+  setBanner(state, '🌩 DEFEND THE NINTH BELL', 'Two landings · rising tide · keep the bell lit', '#ffd76b');
   computeIntents(state);
   refreshUi();
   scheduleEnemy();
@@ -437,16 +437,17 @@ function autoBattle(simSeed) {
   const sim = createBattle(simSeed);
   sim.simming = true;
   let guard = 0;
-  while (!sim.over && guard++ < 600) {
+  while (!sim.over && guard++ < 900) {
     const unit = currentUnit(sim);
     if (!unit) break;
     if (unit.dead) { advanceActivation(sim); continue; }
     if (unit.side === 'player') takeBotActivation(sim, unit);
     else takeEnemyActivation(sim, unit);
     advanceActivation(sim);
-    if (sim.round > 30) break;
+    if (sim.round > 40) break;
   }
   return { result: sim.over || 'draw', rounds: sim.round,
+    battleIndex: sim.battleIndex, tideWave: sim.tideWave,
     bellHp: sim.bell.hp, wardens: livingUnits(sim, 'player').length,
     raiders: livingUnits(sim, 'enemy').length };
 }

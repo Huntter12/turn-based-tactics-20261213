@@ -49,7 +49,7 @@ export const CLASSES = {
   cantor: {
     side: 'enemy', title: 'Ash Cantor', glyph: 'Ca', hp: 15, move: 4, speed: 6,
     rangeMin: 2, rangeMax: 3, dmg: [3, 5], color: '#d98ae0', dark: '#6d2a74',
-    blurb: 'Chants +2 damage onto nearby raiders. Kill it first.',
+    blurb: 'Chants +2 damage onto nearby raiders. At 6 HP: ASH REQUIEM (+3, wider). Kill it first.',
   },
 };
 
@@ -81,7 +81,8 @@ export function makeUnit(cls, name, x, y) {
     rangeMin: c.rangeMin, rangeMax: c.rangeMax, dmg: c.dmg.slice(),
     moveLeft: c.move, tilesMoved: 0, acted: false, actionUsed: false,
     marked: 0, poisoned: 0, buffed: 0, slowed: false,
-    braced: false, shielded: false, enraged: false, cds: {}, dead: false, deathT: 0,
+    braced: false, shielded: false, enraged: false, requiem: false, buffAmt: 2,
+    cds: {}, dead: false, deathT: 0,
     intent: null,
   };
 }
@@ -99,3 +100,21 @@ export function displayName(unit) {
   return unit.side === 'player' ? unit.name + ' · ' + CLASSES[unit.cls].title
                                : CLASSES[unit.cls].title;
 }
+
+// Battle II — "The Second Landing": the storm throws a leaner, meaner
+// second wave ashore. Wardens redeploy on the bell-steps carrying their
+// wounds (partly mended); the tide already stands at wave 1.
+export const BATTLE2_NAME = 'The Second Landing';
+export const BATTLE2_WARDEN_POSTS = [
+  { cls: 'warden', x: 3, y: 4 }, { cls: 'archer', x: 2, y: 2 },
+  { cls: 'tidecaller', x: 2, y: 5 }, { cls: 'bulwark', x: 3, y: 3 },
+  { cls: 'runner', x: 3, y: 6 },
+];
+export const BATTLE2_RAIDERS = [
+  { cls: 'husk', name: 'Husk', x: 11, y: 2 },
+  { cls: 'husk', name: 'Husk', x: 10, y: 5 },
+  { cls: 'spitter', name: 'Spitter', x: 12, y: 1 },
+  { cls: 'spitter', name: 'Spitter', x: 12, y: 6 },
+  { cls: 'brute', name: 'Brute', x: 11, y: 4 },
+  { cls: 'cantor', name: 'Cantor', x: 12, y: 3 },
+];

@@ -4,7 +4,7 @@
 // both the dashed intent arrow you see and the move the raider makes.
 // The same planner drives the warden bot in the balance simulator.
 
-import { terrainAt, manhattan, besideWreck, tileKey } from './terrain-and-map.js';
+import { terrainAt, terrainAtState, manhattan, besideWreck, tileKey } from './terrain-and-map.js';
 import { livingUnits, unitById, pushLog, addFloater, setBanner } from './battle-state-and-initiative.js';
 import { reachableTiles, pathTo, moveUnitTo } from './movement-pathfinding.js';
 import { previewAttack, resolveAttack, strikeBell, inWeaponRange } from './combat-preview.js';
@@ -13,8 +13,8 @@ import { abilitiesFor, executeAbility } from './abilities.js';
 const TARGET_VALUE = { cantor: 7, spitter: 3.5, archer: 3.5, tidecaller: 3.5,
   runner: 2, warden: 2, bulwark: 0.5, husk: 1.5, brute: 2.5 };
 
-function destTerrainScore(unit, x, y) {
-  const t = terrainAt(x, y);
+function destTerrainScore(state, unit, x, y) {
+  const t = terrainAtState(state, x, y);
   let s = 0;
   if (t === 'kelp') s += 2.6;
   if (t === 'steps' && unit.rangeMax > 1) s += 2.2;
@@ -49,7 +49,7 @@ export function planActivation(state, unit, points = null) {
   for (const dest of reach.values()) {
     const path = pathTo(reach, dest.x, dest.y);
     unit.tilesMoved = Math.max(0, path.length - 1);
-    const base = destTerrainScore(unit, dest.x, dest.y) - dest.cost * 0.12;
+    const base = destTerrainScore(state, unit, dest.x, dest.y) - dest.cost * 0.12;
 
     // Weapon attacks from this tile.
     for (const foe of foes) {
@@ -78,18 +78,22 @@ export function planActivation(state, unit, points = null) {
 
     // Raiders beside the bell can strike the bell itself.
     if (unit.side === 'enemy' && manhattan(dest.x, dest.y, state.bell.x, state.bell.y) === 1) {
-      const avg = (unit.dmg[0] + unit.dmg[1]) / 2 + (unit.buffed > 0 ? 2 : 0);
+      const avg = (unit.dmg[0] + unit.dmg[1]) / 2 + (unit.buffed > 0 ? (unit.buffAmt || 2) : 0);
       let score = base + avg * 2.4 + (state.bell.hp <= 14 ? 16 : 0) +
         (state.bell.hp <= avg ? 60 : 0);
       consider(dest, { type: 'bell', dmgLo: unit.dmg[0], dmgHi: unit.dmg[1] }, score);
     }
 
-    // Cantor chant: +2 damage to nearby raiders.
+    // Cantor chant: +2 damage to nearby raiders; ASH REQUIEM (<=6 HP)
+    // widens to radius 4, deepens to +3, and fires for even one ally.
     if (unit.cls === 'cantor' && !(unit.cds.chant > 0)) {
-      const near = allies.filter((a) => a.id !== unit.id && a.buffed === 0 &&
-        manhattan(dest.x, dest.y, a.x, a.y) <= 3);
-      if (near.length >= 2) {
-        consider(dest, { type: 'chant', count: near.length }, base + 8 + near.length * 2.5);
+      const radius = unit.requiem ? 4 : 3;
+      const near = allies.filter((a) => a.id !== unit.id &&
+        (a.buffed === 0 || (unit.requiem && (a.buffAmt || 2) < 3)) &&
+        manhattan(dest.x, dest.y, a.x, a.y) <= radius);
+      if (near.length >= (unit.requiem ? 1 : 2)) {
+        consider(dest, { type: 'chant', count: near.length },
+          base + 8 + near.length * (unit.requiem ? 4 : 2.5));
       }
     }
 
@@ -119,7 +123,7 @@ export function planActivation(state, unit, points = null) {
           if (d >= 1 && d <= 3) {
             const dx = Math.sign(foe.x - dest.x), dy = Math.sign(foe.y - dest.y);
             const nx = foe.x + (dx !== 0 ? dx : 0), ny = foe.y + (dx !== 0 ? 0 : dy);
-            const into = terrainAt(nx, ny);
+            const into = terrainAtState(state, nx, ny);
             const bonus = into === 'tidepool' ? 9 : ['reef', 'wreck', 'bell'].includes(into) ? 6 : 2;
             consider(dest, { type: 'ability', abilityId: 'push', targetId: foe.id },
               base + 5 + bonus + (foe.hp <= 6 ? 6 : 0));
@@ -189,7 +193,7 @@ export function computeIntents(state) {
         label: a.dmgLo + '-' + a.dmgHi, destX: plan.destX, destY: plan.destY };
     } else if (a.type === 'chant') {
       enemy.intent = { kind: 'chant', targetId: null, x: enemy.x, y: enemy.y,
-        label: '+2 chant', destX: plan.destX, destY: plan.destY };
+        label: enemy.requiem ? '+3 REQUIEM' : '+2 chant', destX: plan.destX, destY: plan.destY };
     } else {
       enemy.intent = { kind: 'advance', targetId: null, x: plan.destX, y: plan.destY,
         label: 'advances', destX: plan.destX, destY: plan.destY };
@@ -220,15 +224,19 @@ export function executePlan(state, unit, plan) {
     }
   } else if (a.type === 'chant') {
     unit.cds.chant = 4;
+    const amt = unit.requiem ? 3 : 2;
+    const radius = unit.requiem ? 4 : 3;
     let n = 0;
     for (const ally of livingUnits(state, 'enemy')) {
-      if (ally.id !== unit.id && manhattan(unit.x, unit.y, ally.x, ally.y) <= 3) {
-        ally.buffed = 2; n++;
-        addFloater(state, ally.x, ally.y, '+2 DMG', '#d98ae0');
+      if (ally.id !== unit.id && manhattan(unit.x, unit.y, ally.x, ally.y) <= radius) {
+        ally.buffed = 2; ally.buffAmt = amt; n++;
+        addFloater(state, ally.x, ally.y, '+' + amt + ' DMG', '#d98ae0');
       }
     }
-    setBanner(state, 'ASH CHANT', n + ' raiders gain +2 damage', '#d98ae0');
-    pushLog(state, 'The Cantor chants: ' + n + ' raiders gain +2 damage.');
+    setBanner(state, unit.requiem ? '🎵 ASH REQUIEM' : 'ASH CHANT',
+      n + ' raiders gain +' + amt + ' damage', '#d98ae0');
+    pushLog(state, 'The Cantor ' + (unit.requiem ? 'sings the requiem' : 'chants') +
+      ': ' + n + ' raiders gain +' + amt + ' damage.');
     unit.actionUsed = true;
     ev = { kind: 'chant', unit };
   } else if (a.type === 'ability') {

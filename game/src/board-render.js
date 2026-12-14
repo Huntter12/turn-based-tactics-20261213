@@ -1,12 +1,11 @@
-// board-render.js — the dawn shore at hero scale. Saturated gradient
-// terrain (gold sand, glassy tidepools, deep kelp, faceted reef, stone
-// bell-steps, planked wreck), a bell tower that owns its tile, drifting
-// dawn embers and a vignette. Translucent teal move tiles and red range
-// brackets never hide the board; fat dashed intent arrows with damage
-// pills, a chevron path preview, impact bursts and HP numbers draw the
-// decision on the map itself.
+// board-render.js — the NIGHT-STORM shore at hero scale. Deep teal/indigo
+// terrain under driving rain, warm lantern light pools around every warden
+// and the bell, glowing floodwater as the tide rises, units drawn 1.4x
+// tile size so they overflow their squares like tabletop heroes. Move/range
+// overlays, fat intent arrows with damage pills, chevron paths, impact
+// bursts and big HP pills draw the decision on the map itself.
 
-import { COLS, ROWS, terrainAt, tileHash } from './terrain-and-map.js';
+import { COLS, ROWS, terrainAt, isFlooded, tileHash } from './terrain-and-map.js';
 import { livingUnits, currentUnit } from './battle-state-and-initiative.js';
 import { drawUnitSprite, drawHpBar, drawStatusPips } from './unit-sprites.js';
 
@@ -35,19 +34,21 @@ export function pixelToTile(px, py) {
 
 // [top, bottom] gradient stops per terrain, checkerboard pair.
 const TILE_GRADIENTS = {
-  sand: [['#eda95c', '#cf8438'], ['#e6a254', '#c67c34']],
-  tidepool: [['#35b6cc', '#166e8f'], ['#2ea9c2', '#12637f']],
-  kelp: [['#4c8a4a', '#2a5c33'], ['#458244', '#25542f']],
-  reef: [['#7d7466', '#4c463c'], ['#746a5c', '#453f35']],
-  steps: [['#e3d3a8', '#b39b66'], ['#dbc79c', '#a8905c']],
-  wreck: [['#9a6b3d', '#6e4a26'], ['#916336', '#654322']],
-  bell: [['#e3d3a8', '#b39b66'], ['#dbc79c', '#a8905c']],
+  sand: [['#3d4a7a', '#28335c'], ['#37436e', '#232c52']],
+  tidepool: [['#2fd4e8', '#0f7ea8'], ['#27c2dc', '#0c6f96']],
+  kelp: [['#1f6b4a', '#11402e'], ['#1b5f42', '#0e3829']],
+  reef: [['#4a4a68', '#2c2c44'], ['#43435e', '#27273e']],
+  steps: [['#8a7ab8', '#5d4f8f'], ['#7f6fae', '#554785']],
+  wreck: [['#6b4a6e', '#452e4c'], ['#614363', '#3d2944']],
+  bell: [['#8a7ab8', '#5d4f8f'], ['#7f6fae', '#554785']],
+  flood: [['#2fd8f2', '#0e7eb8'], ['#27c8e8', '#0b6ea6']],
 };
 
-function drawTerrainTile(ctx, x, y, time) {
+function drawTerrainTile(ctx, state, x, y, time) {
   const { boardX, boardY, tileW, tileH } = LAYOUT;
   const px = boardX + x * tileW, py = boardY + y * tileH;
-  const terrain = terrainAt(x, y);
+  const flooded = isFlooded(state, x, y);
+  const terrain = flooded ? 'flood' : terrainAt(x, y);
   const stops = TILE_GRADIENTS[terrain][(x + y) % 2];
   const grad = ctx.createLinearGradient(px, py, px + tileW * 0.35, py + tileH);
   grad.addColorStop(0, stops[0]);
@@ -55,15 +56,37 @@ function drawTerrainTile(ctx, x, y, time) {
   ctx.fillStyle = grad;
   ctx.fillRect(px, py, tileW, tileH);
   // Dawn sheen diagonal across every tile.
-  ctx.fillStyle = 'rgba(255,226,160,0.10)';
+  ctx.fillStyle = 'rgba(190,205,255,0.08)';
   ctx.beginPath();
   ctx.moveTo(px, py); ctx.lineTo(px + tileW * 0.55, py);
   ctx.lineTo(px + tileW * 0.2, py + tileH); ctx.lineTo(px, py + tileH);
   ctx.closePath(); ctx.fill();
 
-  if (terrain === 'sand') {
+  if (terrain === 'flood') {
+    // Storm floodwater: bright surging surface, foam caps, surge arrows.
+    ctx.strokeStyle = 'rgba(235,253,255,0.9)';
+    ctx.lineWidth = 2.4;
+    ctx.strokeRect(px + 2.5, py + 2.5, tileW - 5, tileH - 5);
+    for (let i = 0; i < 4; i++) {
+      const ry = py + 8 + i * 10 + Math.sin(time * 2.6 + x * 1.7 + y + i * 1.9) * 2;
+      ctx.strokeStyle = 'rgba(230,252,255,' + (0.9 - i * 0.14) + ')';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(px + 5, ry);
+      ctx.quadraticCurveTo(px + tileW * 0.35, ry - 5, px + tileW * 0.6, ry);
+      ctx.quadraticCurveTo(px + tileW * 0.82, ry + 4, px + tileW - 5, ry - 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    for (let i = 0; i < 5; i++) {
+      const gx = px + 7 + tileHash(x, y, i + 51) * (tileW - 14);
+      const gy = py + 6 + tileHash(x, y, i + 57) * (tileH - 12);
+      ctx.beginPath(); ctx.arc(gx, gy, 1.9, 0, Math.PI * 2); ctx.fill();
+    }
+    badge(ctx, px + 3, py + 3, '🌊2', '#eafcff');
+  } else if (terrain === 'sand') {
     // Dune arcs + speckles + a shell or two.
-    ctx.strokeStyle = 'rgba(170,110,50,0.45)';
+    ctx.strokeStyle = 'rgba(160,175,235,0.35)';
     ctx.lineWidth = 1.8;
     for (let i = 0; i < 2; i++) {
       const dy = py + 12 + i * 18 + tileHash(x, y, i) * 6;
@@ -72,7 +95,7 @@ function drawTerrainTile(ctx, x, y, time) {
       ctx.quadraticCurveTo(px + tileW / 2, dy - 7, px + tileW - 4, dy);
       ctx.stroke();
     }
-    ctx.fillStyle = 'rgba(150,95,40,0.5)';
+    ctx.fillStyle = 'rgba(190,200,245,0.4)';
     for (let i = 0; i < 7; i++) {
       const sx = px + 5 + tileHash(x, y, i) * (tileW - 10);
       const sy = py + 4 + tileHash(x, y, i + 9) * (tileH - 8);
@@ -81,9 +104,9 @@ function drawTerrainTile(ctx, x, y, time) {
     if (tileHash(x, y, 21) > 0.55) {
       const sx = px + 12 + tileHash(x, y, 22) * (tileW - 24);
       const sy = py + 10 + tileHash(x, y, 23) * (tileH - 20);
-      ctx.fillStyle = '#fff0e0';
+      ctx.fillStyle = '#dfeaff';
       ctx.beginPath(); ctx.arc(sx, sy, 3.4, Math.PI, 0); ctx.fill();
-      ctx.strokeStyle = 'rgba(200,140,90,0.8)'; ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(150,185,235,0.85)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx, sy - 3.2); ctx.stroke();
     }
   } else if (terrain === 'tidepool') {
@@ -111,7 +134,7 @@ function drawTerrainTile(ctx, x, y, time) {
   } else if (terrain === 'kelp') {
     // Layered fronds in three greens with leaf blades and bubbles.
     for (let layer = 0; layer < 3; layer++) {
-      ctx.strokeStyle = ['#1e4a28', '#2f6b3a', '#57a85e'][layer];
+      ctx.strokeStyle = ['#0d3a26', '#1d7a4c', '#3ecf7e'][layer];
       ctx.lineWidth = 4.2 - layer * 0.9;
       ctx.lineCap = 'round';
       for (let i = 0; i < 4; i++) {
@@ -123,7 +146,7 @@ function drawTerrainTile(ctx, x, y, time) {
         ctx.quadraticCurveTo(fx + sway, py + tileH / 2, fx + sway * 1.7, py + 5);
         ctx.stroke();
         if (layer === 2) {
-          ctx.fillStyle = '#6fbf6a';
+          ctx.fillStyle = '#5ce89a';
           ctx.beginPath();
           ctx.ellipse(fx + sway * 1.2, py + 13, 3.2, 6, sway * 0.06, 0, Math.PI * 2);
           ctx.fill();
@@ -143,40 +166,40 @@ function drawTerrainTile(ctx, x, y, time) {
     for (let i = 0; i < 3; i++) {
       const rx = px + 5 + i * 19, ry = py + tileH - 3;
       const h = 24 + tileHash(x, y, i) * 17;
-      ctx.fillStyle = '#575046';
+      ctx.fillStyle = '#3d3554';
       ctx.beginPath();
       ctx.moveTo(rx, ry); ctx.lineTo(rx + 9, ry - h); ctx.lineTo(rx + 19, ry);
       ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#8d8271';
+      ctx.fillStyle = '#7d6fa8';
       ctx.beginPath();
       ctx.moveTo(rx + 9, ry - h); ctx.lineTo(rx + 19, ry); ctx.lineTo(rx + 9, ry);
       ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(255,226,170,0.5)';
+      ctx.fillStyle = 'rgba(190,220,255,0.55)';
       ctx.beginPath();
       ctx.moveTo(rx + 9, ry - h); ctx.lineTo(rx + 13, ry - h * 0.45); ctx.lineTo(rx + 9, ry - h * 0.4);
       ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#4c8a4a';
+      ctx.fillStyle = '#2ea86e';
       ctx.beginPath(); ctx.ellipse(rx + 9, ry - h + 2.5, 4.5, 2.4, 0, 0, Math.PI * 2); ctx.fill();
     }
     ctx.fillStyle = 'rgba(230,252,255,0.55)';
     ctx.fillRect(px + 3, py + tileH - 5, tileW - 6, 2.4);
   } else if (terrain === 'steps' || terrain === 'bell') {
     // Stone slabs with bevelled edges, seams and a gold chevron.
-    ctx.strokeStyle = 'rgba(110,78,34,0.65)';
+    ctx.strokeStyle = 'rgba(30,24,64,0.7)';
     ctx.lineWidth = 2;
     for (let i = 1; i <= 2; i++) {
       ctx.beginPath();
       ctx.moveTo(px + 2, py + (tileH / 3) * i);
       ctx.lineTo(px + tileW - 2, py + (tileH / 3) * i);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,236,190,0.55)';
+      ctx.strokeStyle = 'rgba(220,210,255,0.5)';
       ctx.beginPath();
       ctx.moveTo(px + 2, py + (tileH / 3) * i + 2.2);
       ctx.lineTo(px + tileW - 2, py + (tileH / 3) * i + 2.2);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(110,78,34,0.65)';
+      ctx.strokeStyle = 'rgba(30,24,64,0.7)';
     }
-    ctx.strokeStyle = 'rgba(110,78,34,0.4)';
+    ctx.strokeStyle = 'rgba(30,24,64,0.45)';
     ctx.beginPath();
     ctx.moveTo(px + tileW * (0.35 + tileHash(x, y, 3) * 0.3), py + 2);
     ctx.lineTo(px + tileW * (0.35 + tileHash(x, y, 3) * 0.3), py + tileH - 2);
@@ -189,8 +212,8 @@ function drawTerrainTile(ctx, x, y, time) {
       ctx.translate(px + tileW / 2, py + 9 + i * 14);
       ctx.rotate((tileHash(x, y, i) - 0.5) * 0.13);
       const pg = ctx.createLinearGradient(0, -6, 0, 6);
-      pg.addColorStop(0, '#a8743f');
-      pg.addColorStop(1, '#6e4a26');
+      pg.addColorStop(0, '#8a5a6e');
+      pg.addColorStop(1, '#4a2e40');
       ctx.fillStyle = pg;
       ctx.fillRect(-tileW / 2 + 2, -6, tileW - 4, 12);
       ctx.strokeStyle = 'rgba(40,24,10,0.75)'; ctx.lineWidth = 1.4;
@@ -201,7 +224,7 @@ function drawTerrainTile(ctx, x, y, time) {
       }
       ctx.restore();
     }
-    ctx.strokeStyle = '#4c3418'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.strokeStyle = '#2e1c28'; ctx.lineWidth = 4; ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(px + 12, py + tileH - 3); ctx.lineTo(px + 30, py + 6);
     ctx.stroke();
@@ -211,20 +234,21 @@ function drawTerrainTile(ctx, x, y, time) {
     ctx.quadraticCurveTo(px + 44, py + 18, px + tileW - 6, py + 12);
     ctx.stroke();
   }
-  ctx.strokeStyle = 'rgba(30,44,52,0.45)';
+  ctx.strokeStyle = 'rgba(150,190,240,0.28)';
   ctx.lineWidth = 1;
   ctx.strokeRect(px + 0.5, py + 0.5, tileW - 1, tileH - 1);
 }
 
 // Small dark cost/terrain badge in a tile corner.
 function badge(ctx, x, y, text, color) {
-  ctx.font = 'bold 10.5px system-ui, sans-serif';
-  const w = ctx.measureText(text).width + 9;
-  ctx.fillStyle = 'rgba(10,20,26,0.72)';
-  ctx.beginPath(); ctx.roundRect(x, y, w, 15, 4); ctx.fill();
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  const w = ctx.measureText(text).width + 11;
+  ctx.fillStyle = 'rgba(8,14,30,0.85)';
+  ctx.beginPath(); ctx.roundRect(x, y, w, 18, 5); ctx.fill();
+  ctx.strokeStyle = 'rgba(170,210,255,0.35)'; ctx.lineWidth = 1; ctx.stroke();
   ctx.fillStyle = color;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(text, x + w / 2, y + 8);
+  ctx.fillText(text, x + w / 2, y + 9.5);
 }
 
 // The Ninth Bell as a HERO structure: stone tower legs, tiled roof,
@@ -245,16 +269,16 @@ function drawBell(ctx, state, time) {
     ctx.closePath(); ctx.fill();
   }
   ctx.restore();
-  const glow = ctx.createRadialGradient(cx, cy - 10, 2, cx, cy - 10, 62);
-  glow.addColorStop(0, 'rgba(255,220,130,0.65)');
+  const glow = ctx.createRadialGradient(cx, cy - 10, 2, cx, cy - 10, 84);
+  glow.addColorStop(0, 'rgba(255,220,130,0.85)');
   glow.addColorStop(1, 'rgba(255,220,130,0)');
   ctx.fillStyle = glow;
-  ctx.beginPath(); ctx.arc(cx, cy - 10, 62, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy - 10, 84, 0, Math.PI * 2); ctx.fill();
   // Stone legs with block seams.
   for (const dx of [-26, 15]) {
     const lg = ctx.createLinearGradient(cx + dx, top, cx + dx + 11, top);
-    lg.addColorStop(0, '#8d8271');
-    lg.addColorStop(1, '#575046');
+    lg.addColorStop(0, '#8a7ab8');
+    lg.addColorStop(1, '#453a66');
     ctx.fillStyle = lg;
     ctx.strokeStyle = 'rgba(24,30,36,0.9)'; ctx.lineWidth = 1.6;
     ctx.fillRect(cx + dx, top + 14, 11, 52);
@@ -360,11 +384,11 @@ function drawArrow(ctx, x0, y0, x1, y1, color, dashed, label, width = 3.4) {
   ctx.closePath(); ctx.fill(); ctx.stroke();
   if (label) {
     const mx = (sx + ex) / 2, my = (sy + ey) / 2;
-    ctx.font = 'bold 11.5px system-ui, sans-serif';
-    const w = ctx.measureText(label).width + 12;
-    ctx.fillStyle = 'rgba(12,18,24,0.92)';
-    ctx.beginPath(); ctx.roundRect(mx - w / 2, my - 9.5, w, 19, 6); ctx.fill();
-    ctx.strokeStyle = color; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.font = 'bold 13.5px system-ui, sans-serif';
+    const w = ctx.measureText(label).width + 15;
+    ctx.fillStyle = 'rgba(10,14,30,0.94)';
+    ctx.beginPath(); ctx.roundRect(mx - w / 2, my - 11.5, w, 23, 7); ctx.fill();
+    ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(label, mx, my + 0.5);
@@ -403,20 +427,39 @@ export function drawBoard(ctx, state, ui) {
   const time = ui.time || 0;
   // Dawn backdrop: deep sea-teal rising to a warm horizon glow.
   const bg = ctx.createLinearGradient(0, 0, 0, LAYOUT.H);
-  bg.addColorStop(0, '#2a2438');
-  bg.addColorStop(0.35, '#17323e');
-  bg.addColorStop(1, '#0e212b');
+  bg.addColorStop(0, '#141033');
+  bg.addColorStop(0.35, '#101c3e');
+  bg.addColorStop(1, '#0a1428');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, LAYOUT.W, LAYOUT.H);
   const dawn = ctx.createRadialGradient(830, 40, 10, 830, 40, 520);
-  dawn.addColorStop(0, 'rgba(255,160,80,0.34)');
-  dawn.addColorStop(0.5, 'rgba(255,140,90,0.12)');
-  dawn.addColorStop(1, 'rgba(255,140,90,0)');
+  dawn.addColorStop(0, 'rgba(255,214,107,0.30)');
+  dawn.addColorStop(0.5, 'rgba(150,140,255,0.12)');
+  dawn.addColorStop(1, 'rgba(150,140,255,0)');
   ctx.fillStyle = dawn;
   ctx.fillRect(0, 0, LAYOUT.W, LAYOUT.H);
+  // The great moon over the raider shore + a starfield.
+  const moonGlow = ctx.createRadialGradient(806, 30, 4, 806, 30, 90);
+  moonGlow.addColorStop(0, 'rgba(240,244,255,0.85)');
+  moonGlow.addColorStop(0.35, 'rgba(200,212,255,0.28)');
+  moonGlow.addColorStop(1, 'rgba(200,212,255,0)');
+  ctx.fillStyle = moonGlow;
+  ctx.beginPath(); ctx.arc(806, 30, 90, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f4f6ff';
+  ctx.beginPath(); ctx.arc(806, 30, 21, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(190,200,235,0.55)';
+  for (const [mx, my, mr] of [[798, 24, 4.5], [813, 36, 3.4], [803, 40, 2.6]]) {
+    ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+  }
+  for (let i = 0; i < 70; i++) {
+    const sx = tileHash(i, 31, 7) * LAYOUT.W;
+    const sy = tileHash(i, 47, 3) * 150;
+    ctx.fillStyle = 'rgba(235,240,255,' + (0.35 + 0.55 * tileHash(i, 53, 9)) + ')';
+    ctx.fillRect(sx, sy, i % 9 === 0 ? 2.4 : 1.4, i % 9 === 0 ? 2.4 : 1.4);
+  }
 
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    drawTerrainTile(ctx, x, y, time);
+    drawTerrainTile(ctx, state, x, y, time);
   }
 
   const cur = currentUnit(state);
@@ -506,7 +549,7 @@ export function drawBoard(ctx, state, ui) {
         ctx.beginPath(); ctx.ellipse(from.cx, from.cy + 12, pulse, pulse * 0.36, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.strokeStyle = 'rgba(232,162,240,0.4)';
         ctx.beginPath(); ctx.ellipse(from.cx, from.cy + 12, pulse + 12, (pulse + 12) * 0.36, 0, 0, Math.PI * 2); ctx.stroke();
-        badge(ctx, from.cx - 34, from.cy - 58, '♪ +2 CHANT', '#ffd7fb');
+        badge(ctx, from.cx - 42, from.cy - 66, '♪ ' + intent.label, '#ffd7fb');
       } else if (intent.destX !== enemy.x || intent.destY !== enemy.y) {
         const dest = tileCenter(intent.destX, intent.destY);
         drawArrow(ctx, from.cx, from.cy, dest.cx, dest.cy,
@@ -534,39 +577,48 @@ export function drawBoard(ctx, state, ui) {
         ctx.globalAlpha = Math.max(0, unit.deathT) * 0.6;
         ctx.translate(cx, cy + 10);
         ctx.rotate(unit.side === 'player' ? -1.25 : 1.25);
-        drawUnitSprite(ctx, unit, 0, 0, 0.85);
+        drawUnitSprite(ctx, unit, 0, 0, 1.15);
         ctx.restore();
       }
       continue;
     }
+    // Lantern-light pool under wardens, ember pool under the enraged.
+    if (unit.side === 'player' || unit.enraged || unit.requiem) {
+      const pool = ctx.createRadialGradient(cx, cy + 8, 2, cx, cy + 8, 52);
+      pool.addColorStop(0, unit.requiem ? 'rgba(240,140,255,0.45)'
+        : unit.enraged ? 'rgba(255,90,50,0.42)' : 'rgba(255,205,110,0.36)');
+      pool.addColorStop(1, 'rgba(255,205,110,0)');
+      ctx.fillStyle = pool;
+      ctx.beginPath(); ctx.ellipse(cx, cy + 10, 52, 27, 0, 0, Math.PI * 2); ctx.fill();
+    }
     // Team ground ring + current-unit gold ring and bouncing marker.
-    ctx.fillStyle = unit.side === 'player' ? 'rgba(87,217,119,0.22)' : 'rgba(255,107,87,0.22)';
-    ctx.beginPath(); ctx.ellipse(cx, cy + 17, 25, 8.5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = unit.side === 'player' ? 'rgba(87,217,119,0.95)' : 'rgba(255,107,87,0.95)';
-    ctx.lineWidth = 2.8;
-    ctx.beginPath(); ctx.ellipse(cx, cy + 17, 25, 8.5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = unit.side === 'player' ? 'rgba(87,217,119,0.26)' : 'rgba(255,107,87,0.26)';
+    ctx.beginPath(); ctx.ellipse(cx, cy + 19, 31, 10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = unit.side === 'player' ? 'rgba(110,255,160,0.98)' : 'rgba(255,120,100,0.98)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.ellipse(cx, cy + 19, 31, 10, 0, 0, Math.PI * 2); ctx.stroke();
     if (cur && unit.id === cur.id) {
       const pulse = 3.4 + Math.sin(time * 5) * 1.1;
       ctx.strokeStyle = '#ffd76b';
       ctx.lineWidth = pulse;
-      ctx.beginPath(); ctx.ellipse(cx, cy + 17, 30, 10.5, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx, cy + 19, 37, 12, 0, 0, Math.PI * 2); ctx.stroke();
       const bob = Math.sin(time * 5) * 3;
       ctx.fillStyle = '#ffd76b';
       ctx.strokeStyle = 'rgba(60,40,8,0.9)'; ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(cx, cy - 44 + bob);
-      ctx.lineTo(cx - 8.5, cy - 56 + bob);
-      ctx.lineTo(cx + 8.5, cy - 56 + bob);
+      ctx.moveTo(cx, cy - 58 + bob);
+      ctx.lineTo(cx - 10, cy - 72 + bob);
+      ctx.lineTo(cx + 10, cy - 72 + bob);
       ctx.closePath(); ctx.fill(); ctx.stroke();
     }
     if (ui.previewTargetId === unit.id) {
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.ellipse(cx, cy + 17, 28, 9.5, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx, cy + 19, 35, 11.5, 0, 0, Math.PI * 2); ctx.stroke();
       // Crosshair ticks on the priced target.
       ctx.strokeStyle = 'rgba(255,255,255,0.9)';
       ctx.lineWidth = 2.4; ctx.lineCap = 'round';
-      for (const [dx, dy] of [[0, -34], [0, 26], [-30, -4], [30, -4]]) {
+      for (const [dx, dy] of [[0, -46], [0, 30], [-38, -6], [38, -6]]) {
         ctx.beginPath();
         ctx.moveTo(cx + dx * 0.82, cy + dy * 0.82 - 2);
         ctx.lineTo(cx + dx, cy + dy - 2);
@@ -577,13 +629,14 @@ export function drawBoard(ctx, state, ui) {
       ctx.strokeStyle = unit.side === 'enemy' ? '#ff5040' : '#57d977';
       ctx.lineWidth = 2.4;
       ctx.setLineDash([5, 4]);
-      ctx.beginPath(); ctx.arc(cx, cy - 4, 29, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy - 8, 36, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
     }
-    const scale = unit.cls === 'brute' ? 1.13 : unit.cls === 'bulwark' ? 1.05 : 1.03;
-    drawUnitSprite(ctx, unit, cx, cy + 3, scale);
-    drawStatusPips(ctx, unit, cx, cy - 38);
-    drawHpBar(ctx, unit, cx, cy + 16, 52);
+    const scale = unit.cls === 'brute' ? 1.58 : unit.cls === 'bulwark' ? 1.48
+      : unit.cls === 'cantor' ? 1.42 : 1.4;
+    drawUnitSprite(ctx, unit, cx, cy + 2, scale);
+    drawStatusPips(ctx, unit, cx, cy - 54);
+    drawHpBar(ctx, unit, cx, cy + 17, 60);
   }
 
   // Impact bursts over the units they hit.
@@ -629,26 +682,45 @@ export function drawBoard(ctx, state, ui) {
     const rise = (f.t / f.life) * 34;
     const alpha = Math.max(0, 1 - f.t / f.life);
     ctx.globalAlpha = alpha;
-    ctx.font = 'bold 17px system-ui, sans-serif';
-    const w = ctx.measureText(f.text).width + 16;
-    ctx.fillStyle = 'rgba(10,16,22,0.82)';
-    ctx.beginPath(); ctx.roundRect(cx - w / 2, cy - 48 - rise, w, 24, 7); ctx.fill();
-    ctx.strokeStyle = f.color; ctx.lineWidth = 1.6; ctx.stroke();
+    const fsize = f.big ? 30 : 19;
+    ctx.font = 'bold ' + fsize + 'px system-ui, sans-serif';
+    const w = ctx.measureText(f.text).width + 20;
+    const fh = f.big ? 40 : 27;
+    const fy = Math.max(boardY + 4, cy - 52 - rise - (f.big ? 12 : 0));
+    ctx.fillStyle = 'rgba(10,16,22,0.88)';
+    ctx.beginPath(); ctx.roundRect(cx - w / 2, fy, w, fh, 8); ctx.fill();
+    ctx.strokeStyle = f.color; ctx.lineWidth = f.big ? 2.6 : 1.6; ctx.stroke();
     ctx.fillStyle = f.color;
-    ctx.fillText(f.text, cx, cy - 35.5 - rise);
+    ctx.fillText(f.text, cx, fy + fh / 2 + 1);
     ctx.globalAlpha = 1;
   }
 
-  // Drifting dawn embers over the whole shore.
-  for (let i = 0; i < 34; i++) {
+  // Driving storm rain: slanted streaks + sea-spray sparks over the board.
+  ctx.save();
+  ctx.beginPath(); ctx.rect(boardX, boardY, boardW, boardH); ctx.clip();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 110; i++) {
     const seedX = tileHash(i, 7, 3), seedY = tileHash(i, 13, 5);
-    const ex = boardX + ((seedX + time * 0.008 * (0.5 + seedY)) % 1) * boardW;
-    const ey = boardY + seedY * boardH + Math.sin(time * 1.4 + i * 1.7) * 5;
-    ctx.fillStyle = i % 3 === 0
-      ? 'rgba(140,240,230,' + (0.35 + 0.3 * Math.sin(time * 2.4 + i)) + ')'
-      : 'rgba(255,205,120,' + (0.4 + 0.32 * Math.sin(time * 2.1 + i * 2.3)) + ')';
-    ctx.beginPath(); ctx.arc(ex, ey, i % 4 === 0 ? 2.3 : 1.5, 0, Math.PI * 2); ctx.fill();
+    const speed = 0.55 + seedY * 0.5;
+    const ry = boardY + ((seedY + time * speed) % 1) * (boardH + 30) - 15;
+    const rx = boardX + ((seedX + time * speed * 0.16) % 1) * boardW;
+    ctx.strokeStyle = 'rgba(185,220,255,' + (0.13 + seedX * 0.2) + ')';
+    ctx.lineWidth = i % 5 === 0 ? 1.9 : 1.2;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry);
+    ctx.lineTo(rx - 5, ry + 15 + seedY * 9);
+    ctx.stroke();
   }
+  for (let i = 0; i < 22; i++) {
+    const seedX = tileHash(i, 21, 8), seedY = tileHash(i, 29, 4);
+    const ex = boardX + ((seedX + time * 0.012 * (0.5 + seedY)) % 1) * boardW;
+    const ey = boardY + seedY * boardH + Math.sin(time * 1.8 + i * 1.7) * 5;
+    ctx.fillStyle = i % 3 === 0
+      ? 'rgba(140,240,230,' + (0.4 + 0.3 * Math.sin(time * 2.4 + i)) + ')'
+      : 'rgba(255,205,120,' + (0.45 + 0.32 * Math.sin(time * 2.1 + i * 2.3)) + ')';
+    ctx.beginPath(); ctx.arc(ex, ey, i % 4 === 0 ? 2.4 : 1.6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
 
   // Board frame + vignette.
   ctx.strokeStyle = 'rgba(255,214,107,0.65)';
@@ -661,7 +733,7 @@ export function drawBoard(ctx, state, ui) {
     boardX + boardW / 2, boardY + boardH / 2, boardH * 0.55,
     boardX + boardW / 2, boardY + boardH / 2, boardW * 0.62);
   vig.addColorStop(0, 'rgba(8,14,20,0)');
-  vig.addColorStop(1, 'rgba(8,14,20,0.34)');
+  vig.addColorStop(1, 'rgba(4,8,20,0.46)');
   ctx.fillStyle = vig;
   ctx.fillRect(boardX, boardY, boardW, boardH);
 }

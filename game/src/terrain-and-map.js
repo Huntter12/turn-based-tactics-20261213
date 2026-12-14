@@ -1,7 +1,8 @@
-// terrain-and-map.js — the tidal island of the Ninth Bell: a hand-made 13x8
-// grid where every tile type changes the plan. Sand is fast, tidepools slow
-// and expose, kelp hides, reef-rock and wreck walls block sight, and the
-// bell-steps are high ground for ranged wardens.
+// terrain-and-map.js — the storm-drowned island of the Ninth Bell: a
+// hand-made 13x8 grid where every tile type changes the plan, and the
+// RISING TIDE redraws it mid-battle. Sand is fast, tidepools and floodwater
+// slow and expose, kelp hides, reef-rock and wreck walls block sight, and
+// the bell-steps are high ground for ranged wardens.
 
 export const COLS = 13;
 export const ROWS = 8;
@@ -55,6 +56,37 @@ export function terrainAt(x, y) {
 
 export function terrainInfo(x, y) {
   return TERRAIN[terrainAt(x, y)];
+}
+
+// RISING TIDE: at rounds 3, 5 and 7 the storm surge floods a new ring of
+// shore tiles (deterministic, telegraphed in the HUD). Flooded sand plays
+// exactly like a tidepool — move cost 2, EXPOSED +15% to be hit, pushed in
+// +3 dmg and slowed — so safe lanes drown as the battle runs long and the
+// bell-steps become an island. Battle II starts already at wave 1.
+export const FLOOD_WAVES = [
+  [[4, 1], [7, 1], [3, 3], [6, 3], [8, 4], [4, 6]],
+  [[11, 4], [7, 6], [5, 2], [6, 2], [7, 3], [3, 6]],
+  [[4, 7], [7, 7], [9, 3], [8, 5], [3, 1], [9, 6]],
+];
+export const FLOOD_ROUNDS = [3, 5, 7];
+
+export function isFlooded(state, x, y) {
+  return !!(state && state.flooded && state.flooded.has(x + ',' + y));
+}
+
+// Terrain as the battle currently stands: floodwater overrides sand.
+export function terrainAtState(state, x, y) {
+  if (isFlooded(state, x, y)) return 'tidepool';
+  return terrainAt(x, y);
+}
+
+export function terrainInfoState(state, x, y) {
+  if (isFlooded(state, x, y)) {
+    return { name: 'Floodwater — rising tide', cost: 2, passable: true,
+      blocksSight: false,
+      note: 'Storm surge! Move cost 2. EXPOSED: +15% to be hit. Pushed in: +3, slowed.' };
+  }
+  return terrainInfo(x, y);
 }
 
 export function manhattan(ax, ay, bx, by) {

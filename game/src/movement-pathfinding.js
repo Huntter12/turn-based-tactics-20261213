@@ -3,12 +3,12 @@
 // The same search paints the teal move tiles, draws the path preview,
 // and lets the raider AI price every tile it could stand on.
 
-import { COLS, ROWS, inBounds, terrainAt, TERRAIN, tileKey } from './terrain-and-map.js';
+import { COLS, ROWS, inBounds, terrainAt, terrainAtState, TERRAIN, tileKey } from './terrain-and-map.js';
 import { unitAt } from './battle-state-and-initiative.js';
 
 export function tileBlockedFor(state, mover, x, y) {
   if (!inBounds(x, y)) return true;
-  if (!TERRAIN[terrainAt(x, y)].passable) return true;
+  if (!TERRAIN[terrainAtState(state, x, y)].passable) return true;
   const occ = unitAt(state, x, y);
   return !!occ && occ.id !== mover.id;
 }
@@ -28,7 +28,7 @@ export function reachableTiles(state, unit, points = unit.moveLeft) {
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = cur.x + dx, ny = cur.y + dy;
       if (tileBlockedFor(state, unit, nx, ny)) continue;
-      const step = TERRAIN[terrainAt(nx, ny)].cost;
+      const step = TERRAIN[terrainAtState(state, nx, ny)].cost;
       const cost = cur.cost + step;
       if (cost > points) continue;
       const k = tileKey(nx, ny);
@@ -83,7 +83,7 @@ export function distanceField(state, unit, tx, ty) {
       if (!inBounds(nx, ny)) continue;
       const isTarget = nx === tx && ny === ty;
       if (!isTarget && tileBlockedFor(state, unit, nx, ny)) continue;
-      const cost = cur.cost + (isTarget ? 1 : TERRAIN[terrainAt(nx, ny)].cost);
+      const cost = cur.cost + (isTarget ? 1 : TERRAIN[terrainAtState(state, nx, ny)].cost);
       const k = tileKey(nx, ny);
       if (cost < (best.get(k) ?? Infinity)) {
         best.set(k, cost);

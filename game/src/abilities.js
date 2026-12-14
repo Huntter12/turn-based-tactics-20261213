@@ -3,7 +3,7 @@
 // cannot crack, and the Runner trades safety for a dash-strike. Each
 // warden carries two abilities beside the basic attack (keys 1/2/3).
 
-import { manhattan, lineOfSightClear, terrainAt } from './terrain-and-map.js';
+import { manhattan, lineOfSightClear, terrainAt, terrainAtState, isFlooded } from './terrain-and-map.js';
 import { livingUnits, pushLog, addFloater, setBanner } from './battle-state-and-initiative.js';
 import { previewAttack, resolveAttack, knockBack, applyDamage } from './combat-preview.js';
 
@@ -77,10 +77,10 @@ export function previewAbility(state, unit, ability, target) {
     case 'push': {
       const dx = Math.sign(target.x - unit.x), dy = Math.sign(target.y - unit.y);
       const nx = target.x + (dx !== 0 ? dx : 0), ny = target.y + (dx !== 0 ? 0 : dy);
-      const into = terrainAt(nx, ny);
+      const into = terrainAtState(state, nx, ny);
       return { kind: 'push', pushTo: { x: nx, y: ny },
         lines: ['3 dmg, push 1 tile ' + (dx > 0 ? 'east' : dx < 0 ? 'west' : dy > 0 ? 'south' : 'north'),
-          into === 'tidepool' ? 'Into TIDEPOOL: +3 dmg and slowed!'
+          into === 'tidepool' ? 'Into ' + (isFlooded(state, nx, ny) ? 'FLOODWATER' : 'TIDEPOOL') + ': +3 dmg and slowed!'
             : ['reef', 'wreck', 'bell'].includes(into) ? 'Into solid shore: +3 slam dmg'
             : 'Lands on ' + into, 'No counter'] };
     }

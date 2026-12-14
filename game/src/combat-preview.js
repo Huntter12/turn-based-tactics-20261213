@@ -3,7 +3,7 @@
 // explains itself ("MISS — kelp cover -25%"). The preview panel, the
 // raider AI and the balance bot all read this one calculation.
 
-import { terrainAt, manhattan, lineOfSightClear, besideWreck } from './terrain-and-map.js';
+import { terrainAt, terrainAtState, isFlooded, manhattan, lineOfSightClear, besideWreck } from './terrain-and-map.js';
 import { livingUnits, killUnit, pushLog, addFloater, setBanner, checkBattleEnd, addBurst, noteCombo, breakCombo } from './battle-state-and-initiative.js';
 
 // Bell-steps high ground stretches ranged weapons by one tile.
@@ -49,9 +49,11 @@ export function previewAttack(state, attacker, defender, opts = {}) {
   const addHit = (label, v) => { if (v) { hit += v; mods.push({ label, hit: v }); } };
 
   if (terrainAt(fromX, fromY) === 'steps' && d > 1) addHit('high ground', 10);
-  if (!opts.ignoreCover && terrainAt(defender.x, defender.y) === 'kelp') addHit('kelp cover', -25);
+  if (!opts.ignoreCover && terrainAtState(state, defender.x, defender.y) === 'kelp') addHit('kelp cover', -25);
   if (!opts.ignoreCover && besideWreck(defender.x, defender.y)) addHit('wreck cover', -15);
-  if (terrainAt(defender.x, defender.y) === 'tidepool') addHit('exposed in tidepool', 15);
+  if (terrainAtState(state, defender.x, defender.y) === 'tidepool') {
+    addHit(isFlooded(state, defender.x, defender.y) ? 'exposed in floodwater' : 'exposed in tidepool', 15);
+  }
   if (defender.marked > 0) addHit('marked', 20);
   if (d > 3) addHit('range falloff', -5 * (d - 3));
   if (opts.hitBonus) addHit(opts.hitLabel || 'ability', opts.hitBonus);
@@ -61,7 +63,7 @@ export function previewAttack(state, attacker, defender, opts = {}) {
   const dmgMods = [];
   const addDmg = (label, v) => { if (v) { dmgLo += v; dmgHi += v; dmgMods.push({ label, dmg: v }); } };
   if (defender.marked > 0) addDmg('marked', 2);
-  if (attacker.buffed > 0) addDmg('cantor chant', 2);
+  if (attacker.buffed > 0) addDmg(attacker.buffAmt > 2 ? 'ash requiem' : 'cantor chant', attacker.buffAmt || 2);
   if (attacker.enraged) addDmg('brute enrage', 2);
   if (attacker.side === 'enemy' && state.round >= 10) addDmg('ash frenzy', state.round - 9);
   if (terrainAt(fromX, fromY) === 'steps' && d > 1) addDmg('high ground', 1);
@@ -81,10 +83,10 @@ export function previewAttack(state, attacker, defender, opts = {}) {
       (cd <= 1 || lineOfSightClear(defender.x, defender.y, fromX, fromY));
     if (canReach) {
       let cHit = 62 + (defender.braced ? 20 : 0);
-      if (terrainAt(fromX, fromY) === 'kelp') cHit -= 25;
-      if (terrainAt(fromX, fromY) === 'tidepool') cHit += 15;
+      if (terrainAtState(state, fromX, fromY) === 'kelp') cHit -= 25;
+      if (terrainAtState(state, fromX, fromY) === 'tidepool') cHit += 15;
       const cDmg = Math.max(1, Math.round(((defender.dmg[0] + defender.dmg[1]) / 2) * 0.5)
-        + (defender.braced ? 3 : 0) + (defender.buffed > 0 ? 2 : 0)
+        + (defender.braced ? 3 : 0) + (defender.buffed > 0 ? (defender.buffAmt || 2) : 0)
         + (defender.enraged ? 2 : 0));
       counter = { hit: Math.max(25, Math.min(95, cHit)), dmg: cDmg, braced: defender.braced };
     }
@@ -117,6 +119,15 @@ export function applyDamage(state, unit, dmg, cause) {
     setBanner(state, 'THE BRUTE ENRAGES', 'At 9 HP or less it hits for +2 — finish it fast', '#ff7a5c');
     pushLog(state, 'The Brute enrages (+2 damage)!');
   }
+  // Boss phase: a Cantor at 6 HP or less sings the ASH REQUIEM — its
+  // chant widens (radius 4) and deepens (+3 damage), priced in previews.
+  if (unit.cls === 'cantor' && !unit.requiem && unit.hp > 0 && unit.hp <= 6) {
+    unit.requiem = true;
+    unit.cds.chant = 0; // the requiem is ready NOW
+    addFloater(state, unit.x, unit.y, 'ASH REQUIEM +3', '#e8a2f0');
+    setBanner(state, '🎵 THE ASH REQUIEM', 'Cantor at 6 HP: chant +3 dmg, radius 4 — silence it', '#e8a2f0');
+    pushLog(state, 'The Cantor sings the Ash Requiem (+3 chant, radius 4)!');
+  }
   if (unit.hp <= 0) killUnit(state, unit, cause);
   return unit.dead;
 }
@@ -124,7 +135,7 @@ export function applyDamage(state, unit, dmg, cause) {
 // Which synergy (if any) a warden hit just cashed in — feeds the combo.
 function synergyLabel(state, attacker, defender, crit) {
   if (defender.marked > 0) return 'Marked shot';
-  if (terrainAt(defender.x, defender.y) === 'tidepool') return 'Tidepool exposure';
+  if (terrainAtState(state, defender.x, defender.y) === 'tidepool') return isFlooded(state, defender.x, defender.y) ? 'Floodwater exposure' : 'Tidepool exposure';
   if (attacker.cls === 'runner' && attacker.tilesMoved >= 4) return 'Dash-strike';
   if (terrainAt(attacker.x, attacker.y) === 'steps' &&
       manhattan(attacker.x, attacker.y, defender.x, defender.y) > 1) return 'High-ground shot';
@@ -204,10 +215,11 @@ export function knockBack(state, from, unit, tiles = 1) {
     }
     unit.x = nx; unit.y = ny; moved++;
   }
-  if (terrainAt(unit.x, unit.y) === 'tidepool') {
+  if (terrainAtState(state, unit.x, unit.y) === 'tidepool') {
     unit.slowed = true;
-    pushLog(state, unit.name + ' is dragged into a tidepool (+3, slowed).');
-    addFloater(state, unit.x, unit.y, 'TIDEPOOL +3', '#5ec8e6');
+    const flood = isFlooded(state, unit.x, unit.y);
+    pushLog(state, unit.name + ' is dragged into ' + (flood ? 'floodwater' : 'a tidepool') + ' (+3, slowed).');
+    addFloater(state, unit.x, unit.y, (flood ? 'FLOOD' : 'TIDEPOOL') + ' +3', '#5ec8e6');
     applyDamage(state, unit, 3, 'drowned');
     if (from.side === 'player' && unit.side === 'enemy') {
       noteCombo(state, 'Push into tidepool');
@@ -219,7 +231,7 @@ export function knockBack(state, from, unit, tiles = 1) {
 // A raider beside the bell strikes the bell instead of a warden.
 export function strikeBell(state, attacker) {
   const { dmg, crit } = rollDamage(state, attacker.dmg[0], attacker.dmg[1]);
-  const total = dmg + (attacker.buffed > 0 ? 2 : 0) +
+  const total = dmg + (attacker.buffed > 0 ? (attacker.buffAmt || 2) : 0) +
     (attacker.enraged ? 2 : 0) +
     (state.round >= 10 ? state.round - 9 : 0);
   state.bell.hp -= total;

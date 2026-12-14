@@ -1,18 +1,18 @@
-// unit-sprites.js — HERO-scale canvas characters, one unmistakable
-// silhouette per class, drawn big enough to read as people at contact-
-// sheet size: hooded faces with eyes and hair, layered cloaks with team
-// trim and belts, oversized signature weapons (spear+bell shield, bow+
-// glowing lantern, wave staff, tower shield, scarf+blade; horned brute,
-// tall-mitred cantor, poison-sac spitter, ash-cracked husk). Dark
-// outlines separate every figure from the dawn board. HP bars carry
+// unit-sprites.js — HERO-scale canvas characters at 1.4x tile size, one
+// unmistakable silhouette per class overflowing its square: hooded faces
+// with eyes and hair, layered cloaks with team trim and belts, oversized
+// signature weapons (spear+bell shield, bow+glowing lantern, wave staff,
+// tower shield, scarf+blade; horned brute, tall-mitred cantor, poison-sac
+// spitter, ash-cracked husk). Heavy dark outlines + lantern rim-light
+// separate every figure from the night-storm board. Big HP pills carry
 // numbers; status pips ride above the head in dark medallions.
 
 import { CLASSES } from './unit-classes.js';
 
-const OUTLINE = 'rgba(18,24,30,0.92)';
+const OUTLINE = 'rgba(6,10,22,0.96)';
 
 function shadow(ctx, cx, cy, w) {
-  ctx.fillStyle = 'rgba(16,22,30,0.42)';
+  ctx.fillStyle = 'rgba(4,8,18,0.58)';
   ctx.beginPath();
   ctx.ellipse(cx, cy, w * 0.40, w * 0.125, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -487,7 +487,17 @@ const PAINTERS = {
 export function drawUnitSprite(ctx, unit, cx, cy, s = 1) {
   const c = CLASSES[unit.cls];
   shadow(ctx, cx, cy + 17 * s, 42 * s);
-  if (unit.enraged) {
+  if (unit.requiem) {
+    ctx.strokeStyle = 'rgba(240,140,255,0.95)'; ctx.lineWidth = 3 * s;
+    ctx.beginPath(); ctx.ellipse(cx, cy + 15 * s, 25 * s, 9 * s, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,170,250,0.95)';
+    ctx.font = 'bold ' + Math.round(13 * s) + 'px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2.09 + 0.6;
+      ctx.fillText('♪', cx + Math.cos(a) * 23 * s, cy - 6 * s + Math.sin(a) * 13 * s);
+    }
+  } else if (unit.enraged) {
     ctx.strokeStyle = 'rgba(255,64,40,0.9)'; ctx.lineWidth = 3 * s;
     ctx.beginPath(); ctx.ellipse(cx, cy + 15 * s, 24 * s, 8.5 * s, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.fillStyle = 'rgba(255,110,60,0.85)';
@@ -508,32 +518,32 @@ export function drawUnitSprite(ctx, unit, cx, cy, s = 1) {
 
 // HP bar with the number inside — readable shrunk, no guessing. Segmented
 // into 5-HP ticks so damage reads at a glance.
-export function drawHpBar(ctx, unit, cx, topY, w = 50) {
+export function drawHpBar(ctx, unit, cx, topY, w = 60) {
   const frac = Math.max(0, unit.hp / unit.maxHp);
-  ctx.fillStyle = 'rgba(10,16,22,0.92)';
-  ctx.beginPath(); ctx.roundRect(cx - w / 2 - 1.5, topY - 1.5, w + 3, 14, 3); ctx.fill();
-  ctx.strokeStyle = unit.side === 'player' ? 'rgba(87,217,119,0.8)' : 'rgba(255,107,87,0.8)';
-  ctx.lineWidth = 1.2;
+  ctx.fillStyle = 'rgba(6,10,22,0.94)';
+  ctx.beginPath(); ctx.roundRect(cx - w / 2 - 2, topY - 2, w + 4, 17, 4); ctx.fill();
+  ctx.strokeStyle = unit.side === 'player' ? 'rgba(110,255,160,0.9)' : 'rgba(255,120,100,0.9)';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.fillStyle = 'rgba(255,255,255,0.14)';
-  ctx.fillRect(cx - w / 2, topY, w, 11);
+  ctx.fillRect(cx - w / 2, topY, w, 13);
   ctx.fillStyle = frac < 0.35 ? '#ffb84e' : unit.side === 'player' ? '#57d977' : '#ff6b57';
-  ctx.fillRect(cx - w / 2, topY, w * frac, 11);
+  ctx.fillRect(cx - w / 2, topY, w * frac, 13);
   ctx.fillStyle = 'rgba(255,255,255,0.45)';
-  ctx.fillRect(cx - w / 2, topY, w * frac, 4);
+  ctx.fillRect(cx - w / 2, topY, w * frac, 4.5);
   ctx.strokeStyle = 'rgba(10,16,22,0.55)'; ctx.lineWidth = 1;
   for (let hp = 5; hp < unit.maxHp; hp += 5) {
     const x = cx - w / 2 + w * hp / unit.maxHp;
-    ctx.beginPath(); ctx.moveTo(x, topY); ctx.lineTo(x, topY + 11); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, topY); ctx.lineTo(x, topY + 13); ctx.stroke();
   }
-  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.font = 'bold 11.5px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 3;
   ctx.strokeStyle = 'rgba(10,16,20,0.92)';
-  ctx.strokeText(unit.hp + '/' + unit.maxHp, cx, topY + 6);
+  ctx.strokeText(unit.hp + '/' + unit.maxHp, cx, topY + 7);
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(unit.hp + '/' + unit.maxHp, cx, topY + 6);
+  ctx.fillText(unit.hp + '/' + unit.maxHp, cx, topY + 7);
 }
 
 // Status pips: marked target, poison, chant, brace/shield, slowed,
@@ -547,13 +557,14 @@ export function drawStatusPips(ctx, unit, cx, y) {
   if (unit.shielded) pips.push(['⬢', '#e8e3d5']);
   if (unit.slowed) pips.push(['≋', '#5ec8e6']);
   if (unit.enraged) pips.push(['♨', '#ff7a5c']);
-  ctx.font = 'bold 14px system-ui, sans-serif';
+  if (unit.requiem) pips.push(['♪', '#f08cff']);
+  ctx.font = 'bold 16px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   pips.forEach(([glyph, color], i) => {
-    const x = cx + (i - (pips.length - 1) / 2) * 17;
+    const x = cx + (i - (pips.length - 1) / 2) * 20;
     ctx.fillStyle = 'rgba(10,16,22,0.9)';
-    ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, 10.5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = color; ctx.lineWidth = 1.4; ctx.stroke();
     ctx.fillStyle = color;
     ctx.fillText(glyph, x, y + 0.5);
